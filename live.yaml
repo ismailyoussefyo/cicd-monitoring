@@ -1,0 +1,6 @@
+services:
+  exporter:
+    environment:
+      MODE: live
+    volumes:
+      - ./.secrets/github_token:/credentials/github_token:ro

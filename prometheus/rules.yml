@@ -1,0 +1,33 @@
+groups:
+  - name: pipeline
+    rules:
+      - alert: RepeatedWorkflowFailures
+        expr: cicd_failure_streak >= 3
+        for: 30s
+        labels: {severity: warning}
+        annotations:
+          summary: "Three consecutive failed runs in {{ $labels.repo }}"
+      - alert: CollectionFailed
+        expr: cicd_collection_up == 0
+        for: 2m
+        labels: {severity: warning}
+        annotations:
+          summary: "Check Actions access and connectivity for {{ $labels.repo }}"
+      - alert: CollectionStale
+        expr: time() - cicd_last_success_timestamp_seconds > 420
+        for: 1m
+        labels: {severity: warning}
+        annotations:
+          summary: "No successful snapshot for {{ $labels.repo }} in seven minutes"
+      - alert: ExporterDown
+        expr: up{job="actions"} == 0
+        for: 1m
+        labels: {severity: critical}
+        annotations:
+          summary: "GitHub Actions exporter unavailable"
+      - alert: GitHubQuotaLow
+        expr: cicd_github_rate_remaining < 100
+        for: 1m
+        labels: {severity: warning}
+        annotations:
+          summary: "Fewer than 100 GitHub API calls remain"

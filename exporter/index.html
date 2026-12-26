@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Ismail • Pipeline monitor</title>
+<style>
+*{box-sizing:border-box}body{background:#0c1420;color:#e6eef8;font:15px system-ui;margin:0}main{max-width:1110px;margin:auto;padding:4vw}header,.line,nav{display:flex;gap:14px;align-items:center;justify-content:space-between;flex-wrap:wrap}h1{font-size:clamp(28px,5vw,44px);letter-spacing:-1.5px;margin:10px 0}h2{font-size:19px;margin:0}small,nav,label{color:#9eb4cb;font-size:13px}a{color:#86d6fc}section{background:#131f30;border:1px solid #273851;border-radius:16px;padding:24px;margin:20px 0}b{font:600 26px system-ui;display:block;margin:5px 0}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(115px,1fr));gap:14px;margin:24px 0}.track{display:flex;gap:4px;margin:8px 0}.track>*{flex:1;height:30px;border-radius:4px;background:#657793;position:relative}.success{background:#46cbb0}.failure{background:#ff797d}.active{background:#f3c15d}.bad{color:#ff9395}.good{color:#61e6bf}#mode{color:#ffc668;font-weight:bold;letter-spacing:2px}p{line-height:1.6}h2{overflow-wrap:anywhere}code{color:#9db8d7}#events div{padding:10px 0;border-bottom:1px solid #304057}
+</style></head>
+<body><main><nav><span>ISMAIL &nbsp; / &nbsp; CI MONITORING</span><span id="mode">CONNECTING</span></nav>
+<header><h1>Pipeline health</h1><a href="/metrics">Prometheus metrics ↗</a></header>
+<div class="line"><small>Last 20 workflow runs per repository · newest on the right</small><small id="time"></small></div>
+<div id="cards"></div><small>Teal = passed · Coral = failed · Gold = active · Grey = other. Hover for details.</small>
+<section><h2>Alertmanager inbox</h2><div id="events"></div></section>
+<script>
+const get=id=>document.getElementById(id);
+function add(parent,tag,value='',cls=''){let e=document.createElement(tag);e.className=cls;e.textContent=value;parent.append(e);return e}
+async function refresh(){
+try{
+const data=await (await fetch('/api')).json();get('mode').textContent=data.mode==='demo'?'DEMO · SYNTHETIC DATA':'LIVE · GITHUB';
+get('time').textContent=data.remaining<0?'':data.remaining+' API requests remaining';
+get('cards').replaceChildren();
+for(const [repo,obj] of Object.entries(data.repos)){
+let box=add(get('cards'),'section'),row=add(box,'div','','line');add(row,'h2',repo.split('/')[1]);
+if(!obj.up){add(row,'span','Collection failed','bad');continue}
+let s=obj.stats;add(row,'small','Collected '+new Date(obj.last*1000).toLocaleTimeString());
+let grid=add(box,'div','','grid');
+for(let [k,v,c] of [['Success',s.success_pct==null?'—':s.success_pct+'%',s.failed?'bad':'good'],['Passed',s.passed],['Failed',s.failed,s.failed?'bad':''],['Failure streak',s.streak],['Mean time',s.avg==null?'—':s.avg+'s'],['P95 time',s.p95==null?'—':s.p95+'s']]){
+ let cell=add(grid,'div');add(cell,'label',k);add(cell,'b',v,c)}
+let track=add(box,'div','','track');
+for(let r of obj.rows.slice().reverse()){
+ let el=add(track,r.id?'a':'span','',r.status);el.title=r.workflow+' #'+r.number+' · '+r.status+' · '+(r.duration??'—')+'s';
+ if(r.id){el.href='https://github.com/'+repo+'/actions/runs/'+r.id;el.setAttribute('aria-label',el.title)}}
+let issues=Object.entries(s.failures).filter(([k,v])=>v).map(([k,v])=>k+' × '+v);
+add(box,'small',!obj.rows.length?'No workflow runs yet':issues.join('   ·   ')||'No failures attributed to module checks')}
+get('events').replaceChildren();if(!data.alerts.length)add(get('events'),'p','No notifications received. Alert delivery requires the Compose stack.');
+for(let a of data.alerts)add(get('events'),'div',[new Date(a.at*1000).toLocaleTimeString(),a.status,a.name,a.repo].join(' · '),a.status==='resolved'?'good':'bad');
+}catch{get('mode').textContent='OFFLINE · LAST SNAPSHOT'}}
+refresh();setInterval(refresh,5000)
+</script></main></body></html>

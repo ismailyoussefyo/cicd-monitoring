@@ -1,0 +1,49 @@
+name: ismail-cicd
+services:
+  exporter:
+    build: ./exporter
+    user: "${EXPORTER_USER:-65532:65532}"
+    environment:
+      MODE: ${MODE:-demo}
+      BIND: 0.0.0.0
+      SCENARIO_FILE: /demo/scenario
+      TOKEN_FILE: /credentials/github_token
+      REPOSITORIES: ${REPOSITORIES:-ismailyoussefyo/ismail-terraform-module,ismailyoussefyo/ismail-terraform-workspace}
+      POLL_SECONDS: ${POLL_SECONDS:-120}
+    volumes:
+      - ./demo:/demo:ro
+    ports: ["127.0.0.1:9108:9108"]
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+  prometheus:
+    image: prom/prometheus:v3.5.0
+    command: ["--config.file=/etc/prometheus/prometheus.yml", "--storage.tsdb.retention.time=7d"]
+    volumes:
+      - ./prometheus:/etc/prometheus:ro
+      - data:/prometheus
+    ports: ["127.0.0.1:9090:9090"]
+  alertmanager:
+    image: prom/alertmanager:v0.28.1
+    command: ["--config.file=/etc/alertmanager/alertmanager.yml", "--cluster.listen-address="]
+    volumes:
+      - ./alertmanager:/etc/alertmanager:ro
+    ports: ["127.0.0.1:9093:9093"]
+  grafana:
+    image: grafana/grafana:12.3.3
+    entrypoint: ["/bin/sh", "-ec"]
+    command:
+      - 'export GF_SECURITY_ADMIN_PASSWORD="$$(cat /proc/sys/kernel/random/uuid)"; exec /run.sh'
+    environment:
+      GF_AUTH_ANONYMOUS_ENABLED: "true"
+      GF_AUTH_ANONYMOUS_ORG_ROLE: Viewer
+      GF_AUTH_DISABLE_LOGIN_FORM: "true"
+      GF_AUTH_BASIC_ENABLED: "false"
+      GF_ANALYTICS_REPORTING_ENABLED: "false"
+      GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: /var/lib/grafana/dashboards/pipelines.json
+    ports: ["127.0.0.1:3000:3000"]
+    volumes:
+      - ./grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./grafana/dashboards:/var/lib/grafana/dashboards:ro
+volumes:
+  data:
