@@ -189,6 +189,56 @@
     },
     {
       "id": 4,
+      "title": "Repositories monitored",
+      "type": "stat",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "ci-prom"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 17,
+        "w": 12,
+        "h": 4
+      },
+      "options": {
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "auto",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        }
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "blue"
+          }
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "expr": "cicd_repositories",
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "ci-prom"
+          },
+          "legendFormat": "{{repo}}",
+          "instant": true,
+          "range": false
+        }
+      ]
+    },
+    {
+      "id": 5,
       "title": "Firing alerts",
       "type": "stat",
       "datasource": {
@@ -238,7 +288,7 @@
       ]
     },
     {
-      "id": 5,
+      "id": 6,
       "title": "Collection status",
       "type": "stat",
       "datasource": {
@@ -301,7 +351,7 @@
       ]
     },
     {
-      "id": 6,
+      "id": 7,
       "title": "Snapshot age",
       "type": "stat",
       "datasource": {
@@ -351,7 +401,7 @@
       ]
     },
     {
-      "id": 7,
+      "id": 8,
       "title": "Collection errors since startup",
       "type": "timeseries",
       "datasource": {
@@ -397,7 +447,7 @@
       ]
     },
     {
-      "id": 8,
+      "id": 9,
       "title": "Scrape time",
       "type": "timeseries",
       "datasource": {

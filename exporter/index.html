@@ -22,7 +22,7 @@ let box=add(get('cards'),'section'),row=add(box,'div','','line');add(row,'h2',re
 if(!obj.up){add(row,'span','Collection failed','bad');continue}
 let s=obj.stats;add(row,'small','Collected '+new Date(obj.last*1000).toLocaleTimeString());
 let grid=add(box,'div','','grid');
-for(let [k,v,c] of [['Success',s.success_pct==null?'—':s.success_pct+'%',s.failed?'bad':'good'],['Passed',s.passed],['Failed',s.failed,s.failed?'bad':''],['Failure streak',s.streak],['Mean time',s.avg==null?'—':s.avg+'s'],['P95 time',s.p95==null?'—':s.p95+'s']]){
+for(let [k,v,c] of [['Success',s.success_pct==null?'—':s.success_pct+'%',s.failed?'bad':'good'],['Passed',s.passed],['Failed',s.failed,s.failed?'bad':''],['Failure streak',s.streak],['Mean time',s.avg==null?'—':s.avg+'s'],['P95 time',s.p95==null?'—':s.p95+'s'],['P95 queue',s.queue_p95==null?'—':s.queue_p95+'s'],['Reruns',s.reruns??'—'],['Merge P50',s.delivery?.merge_seconds==null?'—':Math.round(s.delivery.merge_seconds/60)+'m'],['Waiting apply',(s.delivery?.pending||[]).length,(s.delivery?.pending||[]).length?'bad':'']]){
  let cell=add(grid,'div');add(cell,'label',k);add(cell,'b',v,c)}
 let track=add(box,'div','','track');
 for(let r of obj.rows.slice().reverse()){

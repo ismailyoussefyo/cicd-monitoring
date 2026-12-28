@@ -7,6 +7,24 @@ groups:
         labels: {severity: warning}
         annotations:
           summary: "Three consecutive failed runs in {{ $labels.repo }}"
+      - alert: SlowPipeline
+        expr: cicd_duration_seconds{statistic="p95"} > 300
+        for: 5m
+        labels: {severity: warning}
+        annotations:
+          summary: "P95 run time in {{ $labels.repo }} is above five minutes"
+      - alert: JobsWaitingForRunners
+        expr: cicd_queue_seconds{statistic="p95"} > 60
+        for: 5m
+        labels: {severity: warning}
+        annotations:
+          summary: "Jobs in {{ $labels.repo }} wait more than a minute for a runner"
+      - alert: ApplyWaiting
+        expr: cicd_pending_apply_age_seconds > 1800
+        for: 1m
+        labels: {severity: warning}
+        annotations:
+          summary: "Pull request {{ $labels.pull }} in {{ $labels.repo }} merged more than 30 minutes ago and is not applied"
       - alert: CollectionFailed
         expr: cicd_collection_up == 0
         for: 2m
@@ -31,3 +49,9 @@ groups:
         labels: {severity: warning}
         annotations:
           summary: "Fewer than 100 GitHub API calls remain"
+      - alert: TooManyRepositories
+        expr: cicd_repositories > 20
+        for: 1m
+        labels: {severity: warning}
+        annotations:
+          summary: "More repositories were discovered than one exporter polls. Only the 20 most recently updated are monitored."

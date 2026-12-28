@@ -1,6 +1,6 @@
 # Ismail CI/CD monitoring
 
-A local GitHub Actions monitor for the Terraform module and workspace repositories. No AWS resources, credentials or changes to the monitored pipelines are needed for the demo.
+A local GitHub Actions monitor for the Terraform repositories. It can watch a fixed list, or every repository on an account. No AWS resources, credentials or changes to the monitored pipelines are needed for the demo.
 
 ## Architecture and data flow
 
@@ -24,7 +24,7 @@ sequenceDiagram
 
 ### How metrics reach the dashboard
 
-1. **Poll GitHub.** In live mode the [collector](exporter/collector.py) requests `GET /repos/{owner}/{repo}/actions/runs?per_page=20` every 120 seconds by default. For failures it also fetches jobs for that run attempt. Demo mode reads simulated results every five seconds.
+1. **Poll GitHub.** In live mode the [collector](exporter/collector.py) requests the latest 20 workflow runs every 120 seconds by default. It then reads the jobs of each completed run, so check time and runner queue are visible, not only failures. For a repository it also reads recent merged pull requests, their reviews, and the Terraform Cloud status on the merge commit. Unchanged responses are reused with an ETag and do not spend the rate limit. Demo mode reads simulated results every five seconds.
 2. **Expose metrics.** The [exporter](exporter/server.py) holds the latest snapshot in memory. Open [the JSON snapshot](http://localhost:9108/api) for individual runs or [the metrics endpoint](http://localhost:9108/metrics) for aggregated numbers. Refreshing these pages reads the snapshot without starting another GitHub poll.
 3. **Scrape and store.** The [Prometheus configuration](prometheus/prometheus.yml) defines the job `actions`. Every 10 seconds Prometheus requests `http://exporter:9108/metrics` over the Compose network and stores a timestamped sample. Inside the Prometheus container, `localhost` refers to Prometheus itself.
 4. **Display.** Grafana queries Prometheus. The [pipeline dashboard](grafana/dashboards/pipelines.json) refreshes every 10 seconds. Allow roughly two minutes plus scrape and refresh time for a completed run to appear.
@@ -48,6 +48,17 @@ Check [Prometheus targets](http://localhost:9090/targets), then run these querie
 ### First look
 
 Open [preview.html](preview.html) in a browser. Select Healthy, Three failures, and Recovery. This standalone simulation works offline. The three failures affect formatting, validation and Terraform tests. After recovery the streak resets while the recent failure count stays at three.
+
+### Start on Windows
+
+Docker Desktop needs WSL 2. In an elevated PowerShell run `wsl --install`, reboot if asked, then start Docker Desktop and wait until it says the engine is running.
+
+```powershell
+cd cicd-monitoring
+.\start.ps1 demo
+```
+
+Open http://localhost:3000/d/ismail-ci and http://localhost:9108. Use `.\start.ps1 failure`, `.\start.ps1 recovery` and `.\start.ps1 healthy` to change the demo. Stop with `.\start.ps1 stop`.
 
 ### Start Docker on macOS
 
@@ -116,18 +127,36 @@ python3 -c 'import os,getpass,pathlib; os.umask(0o077); p=pathlib.Path(".secrets
 
 Check for the GitHub source label and a successful collection for each repo. Trigger an existing workflow to generate data. The first live poll can take longer while job details load. A 403 or 404 in exporter logs usually warrants checking repository names, access and quota. Use `docker compose -p ismail-live logs exporter`. The GitHub token is mounted read-only in live mode. No workflow dispatch or remote write is performed.
 
-## Add another repository
+## Monitor every repository on the account
 
-1. Confirm the repository exists on GitHub and grant the token Actions read access to it. If you replace the token, repeat the hidden input command above.
-2. Edit the single `REPOSITORIES` line in your local `.env`. Keep existing names and append each new `owner/repository` with a comma. Use one to five distinct repositories. Omit URLs, branch names, and the `.git` suffix.
-3. For example, once both Terraform repositories are published and accessible, use this configuration.
+The same exporter can cover the whole account. It cannot cover an unlimited organization: GitHub allows 5,000 authenticated API calls per hour, and each repository costs several calls per poll.
+
+1. Grant the token **Actions: Read-only**, **Contents: Read-only** and **Pull requests: Read-only**. Metadata is required to list repositories. For an organization, the token must be allowed to see that organization.
+2. Set one discovery entry. Archived repositories are skipped. The 20 most recently updated repositories are kept.
+
+```dotenv
+REPOSITORIES=ismailyoussefyo/*
+POLL_SECONDS=180
+```
+
+3. Reapply live mode and confirm one `cicd_collection_up` line per repository. `cicd_repositories` is the number discovered, before the limit of 20.
+
+```sh
+./run.sh live
+curl -fsS http://localhost:9108/metrics | grep -E '^cicd_(collection_up|repositories)'
+```
+
+A named list still works, and can be mixed with discovery:
 
 ```dotenv
 REPOSITORIES=ismailyoussefyo/ismail-terraform-module,ismailyoussefyo/ismail-terraform-workspace
-POLL_SECONDS=120
 ```
 
-4. Reapply the live configuration and check collection after the first poll.
+## Add another repository
+
+1. Confirm the repository exists on GitHub and grant the token the read access above.
+2. Edit the single `REPOSITORIES` line in your local `.env`. Keep existing names and append each new `owner/repository` with a comma. Omit URLs, branch names, and the `.git` suffix.
+3. Reapply the live configuration and check collection after the first poll.
 
 ```sh
 ./run.sh live
@@ -148,13 +177,32 @@ If you used the dedicated Colima profile and no other containers need it, run `c
 
 GitHub Actions REST API → Python exporter → Prometheus → Grafana. Prometheus also evaluates alerts and sends them to Alertmanager. Notifications go to the local exporter inbox only. If the exporter itself goes down, inspect the independent Alertmanager UI. An external receiver is needed for reliable off-machine alerts. Ports bind to loopback. Grafana uses anonymous viewer access. Do not expose these services publicly.
 
-The exporter uses Python's standard library and polls every 120 seconds in live mode (configurable from 60 to 180 seconds). It reads the latest 20 workflow runs per repository, including pushes, PRs and manual runs. Each run contributes its latest attempt. Failed attempts use a bounded cache keyed by repository, run ID and attempt. An attempt with more than 100 jobs reports a collection error. A failed poll suppresses workload samples. Watch collection health before interpreting totals.
+The exporter uses Python's standard library and polls every 120 seconds in live mode (configurable from 60 to 600 seconds). It reads the latest 20 workflow runs per repository, including pushes, pull requests and manual runs. Each run contributes its latest attempt. Job details use a cache keyed by repository, run ID and attempt. An attempt with more than 100 jobs reports a collection error. A failed poll suppresses workload samples. Watch collection health before interpreting totals.
+
+These are the signals used to improve a pipeline, not only to watch it fail:
+
+| Signal | Metric | What to do with it |
+|---|---|---|
+| Success rate | `cicd_success_percent` | A falling rate means the checks or the code are unstable. |
+| Run time, P50 and P95 | `cicd_duration_seconds` | The slow tail is what developers wait for. Speed up the slowest check. |
+| Queue time | `cicd_queue_seconds`, `cicd_job_queue_seconds` | Time before a runner starts. High values mean too few runners, not slow tests. |
+| Check time | `cicd_check_duration_seconds` | Shows which of fmt, validate, test, TFLint, Checkov or Gitleaks to optimise. |
+| Check failures | `cicd_check_failures` | The check that fails most often is the one to fix or make less noisy. |
+| Reruns | `cicd_reruns` | A rerun that later passes is a flaky pipeline. |
+| Trigger mix | `cicd_runs_by_event` | Pull request, push, schedule and manual runs are counted separately. |
+| Failure streak | `cicd_failure_streak` | Three failures in a row alert. |
+| Time to merge | `cicd_merge_seconds` | Pull request opened until merged. Includes review wait. |
+| Time to approval | `cicd_review_seconds` | Pull request opened until the first approval. |
+| Merge to plan | `cicd_apply_seconds` | Merge until Terraform Cloud reports a successful plan on that commit. |
+| Waiting to apply | `cicd_pending_applies` | Merged, but the latest Terraform Cloud status is not success. |
+| Deploys to main | `cicd_merges` | Merges on `main` in the latest sample. This lab applies by hand in HCP Terraform, so a merge is not yet a finished deployment. |
 
 - Success percentage is successful runs divided by successful plus failed runs. Timeouts and other unsuccessful terminal errors count as failures. Cancelled, skipped, neutral and active runs are excluded.
-- Duration uses run start to last update for completed successes and failures. P95 uses nearest rank. Window counts are gauges, not lifetime counters.
-- Check counts use six recognized module CI job names. Older combined Terraform jobs and workspace jobs still contribute to overall run totals. A workflow can fail more than one check.
-- A failure streak ignores active runs. A cancellation, skip or other nonfailure breaks the streak. Alerts also cover collection errors, stale snapshots, low quota and exporter availability.
-- The workflow health of a workspace does not independently verify Terraform Cloud apply status. Direct HCP run telemetry, approval timing and external notification channels are outside this first release.
+- Duration uses run start to last update. P50 and P95 use nearest rank. Window counts are gauges, not lifetime counters.
+- Check names match the six Terraform checks, including the `Checks / terraform-fmt` form used by the workspace pipeline.
+- A failure streak ignores active runs. A cancellation, skip or other nonfailure breaks the streak.
+- DORA deployment frequency and recovery time need a recorded apply. Until HCP Terraform applies are collected, use merges and the pending-apply age as the delivery view.
+- External notification channels are outside this release. Alertmanager delivers to the local inbox.
 
 ## Verification
 

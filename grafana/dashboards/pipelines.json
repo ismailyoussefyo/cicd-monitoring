@@ -368,8 +368,8 @@
     },
     {
       "id": 8,
-      "title": "Module check failures \u00b7 current sample",
-      "type": "bargauge",
+      "title": "Queue time \u00b7 P95",
+      "type": "timeseries",
       "datasource": {
         "type": "prometheus",
         "uid": "ci-prom"
@@ -378,7 +378,99 @@
         "x": 0,
         "y": 12,
         "w": 12,
-        "h": 9
+        "h": 6
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "color": {
+            "mode": "palette-classic"
+          }
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "expr": "cicd_queue_seconds{statistic=\"p95\"}",
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "ci-prom"
+          },
+          "legendFormat": "{{repo}}",
+          "instant": false,
+          "range": true
+        }
+      ]
+    },
+    {
+      "id": 9,
+      "title": "Check time \u00b7 P95",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "ci-prom"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 12,
+        "w": 12,
+        "h": 6
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "color": {
+            "mode": "palette-classic"
+          }
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "expr": "cicd_check_duration_seconds",
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "ci-prom"
+          },
+          "legendFormat": "{{repo}} \u00b7 {{check}}",
+          "instant": false,
+          "range": true
+        }
+      ]
+    },
+    {
+      "id": 10,
+      "title": "Check failures \u00b7 current sample",
+      "type": "bargauge",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "ci-prom"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 18,
+        "w": 12,
+        "h": 8
       },
       "options": {
         "displayMode": "gradient",
@@ -416,7 +508,7 @@
       ]
     },
     {
-      "id": 9,
+      "id": 11,
       "title": "Consecutive failures",
       "type": "stat",
       "datasource": {
@@ -425,9 +517,9 @@
       },
       "gridPos": {
         "x": 12,
-        "y": 12,
-        "w": 12,
-        "h": 5
+        "y": 18,
+        "w": 6,
+        "h": 4
       },
       "options": {
         "colorMode": "value",
@@ -466,7 +558,106 @@
       ]
     },
     {
-      "id": 10,
+      "id": 12,
+      "title": "Reruns in sample",
+      "type": "stat",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "ci-prom"
+      },
+      "gridPos": {
+        "x": 18,
+        "y": 18,
+        "w": 6,
+        "h": 4
+      },
+      "options": {
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "auto",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        }
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "orange"
+          }
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "expr": "cicd_reruns",
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "ci-prom"
+          },
+          "legendFormat": "{{repo}}",
+          "instant": true,
+          "range": false
+        }
+      ]
+    },
+    {
+      "id": 13,
+      "title": "Runs by trigger",
+      "type": "bargauge",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "ci-prom"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 26,
+        "w": 12,
+        "h": 6
+      },
+      "options": {
+        "displayMode": "gradient",
+        "orientation": "horizontal",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        }
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "color": {
+            "mode": "palette-classic"
+          },
+          "min": 0
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "expr": "sum by (event) (cicd_runs_by_event)",
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "ci-prom"
+          },
+          "legendFormat": "{{event}}",
+          "instant": true,
+          "range": false
+        }
+      ]
+    },
+    {
+      "id": 14,
       "title": "Active workflows",
       "type": "stat",
       "datasource": {
@@ -475,9 +666,9 @@
       },
       "gridPos": {
         "x": 12,
-        "y": 17,
+        "y": 26,
         "w": 12,
-        "h": 4
+        "h": 6
       },
       "options": {
         "colorMode": "value",
@@ -504,6 +695,206 @@
       "targets": [
         {
           "expr": "cicd_runs{status=\"active\"}",
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "ci-prom"
+          },
+          "legendFormat": "{{repo}}",
+          "instant": true,
+          "range": false
+        }
+      ]
+    },
+    {
+      "id": 15,
+      "title": "Time to merge \u00b7 P50",
+      "type": "stat",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "ci-prom"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 32,
+        "w": 6,
+        "h": 4
+      },
+      "options": {
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "auto",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        }
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "blue"
+          }
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "expr": "cicd_merge_seconds",
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "ci-prom"
+          },
+          "legendFormat": "{{repo}}",
+          "instant": true,
+          "range": false
+        }
+      ]
+    },
+    {
+      "id": 16,
+      "title": "Time to first approval \u00b7 P50",
+      "type": "stat",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "ci-prom"
+      },
+      "gridPos": {
+        "x": 6,
+        "y": 32,
+        "w": 6,
+        "h": 4
+      },
+      "options": {
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "auto",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        }
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "blue"
+          }
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "expr": "cicd_review_seconds",
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "ci-prom"
+          },
+          "legendFormat": "{{repo}}",
+          "instant": true,
+          "range": false
+        }
+      ]
+    },
+    {
+      "id": 17,
+      "title": "Merge to successful plan \u00b7 P50",
+      "type": "stat",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "ci-prom"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 32,
+        "w": 6,
+        "h": 4
+      },
+      "options": {
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "auto",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        }
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "blue"
+          }
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "expr": "cicd_apply_seconds",
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "ci-prom"
+          },
+          "legendFormat": "{{repo}}",
+          "instant": true,
+          "range": false
+        }
+      ]
+    },
+    {
+      "id": 18,
+      "title": "Merged, not applied",
+      "type": "stat",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "ci-prom"
+      },
+      "gridPos": {
+        "x": 18,
+        "y": 32,
+        "w": 6,
+        "h": 4
+      },
+      "options": {
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "auto",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        }
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "orange"
+          }
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "expr": "cicd_pending_applies",
           "refId": "A",
           "datasource": {
             "type": "prometheus",

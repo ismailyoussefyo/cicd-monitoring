@@ -10,31 +10,41 @@ HERE = Path(__file__).resolve().parent
 mode = os.getenv("MODE", "demo")
 if mode not in ("demo", "live"):
     raise SystemExit("MODE must be demo or live")
-names = repositories(DEFAULT if mode == "demo" else os.getenv("REPOSITORIES", DEFAULT))
+configured = repositories(DEFAULT if mode == "demo" else os.getenv("REPOSITORIES", DEFAULT))
+names = configured
 scenario = Path(os.getenv("SCENARIO_FILE", HERE.parent / "demo/scenario"))
 token_file = Path(os.getenv("TOKEN_FILE", HERE.parent / ".secrets/github_token"))
 client = Github(token_file.read_text().strip() if mode == "live" else "")
 if mode == "live" and not client.token:
     raise SystemExit("Live mode requires a GitHub Actions read token")
-period = 5 if mode == "demo" else max(60, min(180, int(os.getenv("POLL_SECONDS", "120"))))
-snapshot = dict(mode=mode, remaining=-1, repos={})
+period = 5 if mode == "demo" else max(60, min(600, int(os.getenv("POLL_SECONDS", "120"))))
+snapshot = dict(mode=mode, remaining=-1, limit=-1, discovered=len(names), repos={})
 alerts = []
 
 
 def poll():
-    global snapshot
+    global snapshot, names
     while True:
+        discovered = len(names)
+        if mode == "live":
+            try:
+                names, discovered = client.expand(configured)
+            except Exception as error:
+                print("Discovery failed", type(error).__name__, getattr(error, "code", ""), flush=True)
         items = {}
-        for repo in names:
+        # A discovery name such as owner/* is not a repository.
+        for repo in [name for name in names if not name.endswith("/*")]:
             old = snapshot["repos"].get(repo, {})
             errors = old.get("errors", 0)
             try:
-                rows = fixture(repo, scenario.read_text().strip()) if mode == "demo" else client.read(repo)
-                items[repo] = dict(rows=rows, stats=summarize(rows), up=1, last=int(time.time()), errors=errors)
+                payload = fixture(repo, scenario.read_text().strip()) if mode == "demo" else client.read(repo)
+                rows = payload["runs"]
+                items[repo] = dict(rows=rows, stats=summarize(payload), up=1, last=int(time.time()), errors=errors)
             except Exception as error:
                 print("Collection failed", repo, type(error).__name__, getattr(error, "code", ""), flush=True)
                 items[repo] = dict(rows=[], stats={}, up=0, last=old.get("last", 0), errors=errors+1)
-        snapshot = dict(mode=mode, remaining=client.remaining, repos=items)
+        snapshot = dict(mode=mode, remaining=client.remaining, limit=client.limit,
+                        discovered=discovered, repos=items)
         time.sleep(period)
 
 

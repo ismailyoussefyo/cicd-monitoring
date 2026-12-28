@@ -19,6 +19,8 @@ class Monitor(unittest.TestCase):
             stats = c.summarize(c.fixture("demo/module",name))
             self.assertEqual((stats["success_pct"],stats["streak"]),(pct,streak))
             self.assertEqual(sum(stats["failures"].values()),0 if pct == 100 else 3)
+        waiting = c.summarize(c.fixture("demo/workspace","failure"))["delivery"]["pending"]
+        self.assertEqual(waiting[0]["state"],"pending")
 
     def test_empty_and_cancelled(self):
         for rows in ([], [dict(status="cancelled",checks={},duration=8)]):
@@ -28,12 +30,14 @@ class Monitor(unittest.TestCase):
     def test_percentiles(self):
         rows = [dict(status="success",duration=x,checks={}) for x in range(1,21)]
         self.assertEqual(c.summarize(rows)["p95"],19)
+        self.assertEqual(c.summarize(rows)["p50"],10)
         self.assertEqual(c.summarize(rows)["avg"],10.5)
 
     def test_label_safety(self):
-        for value in ('org/repo"','../repo','org/..','https://github.com/a/b'):
+        for value in ('org/repo"','../repo','org/..','https://github.com/a/b','*/repo'):
             with self.assertRaises(ValueError):
                 c.repositories(value)
+        self.assertEqual(c.repositories("ismailyoussefyo/*"),["ismailyoussefyo/*"])
 
     def test_job_matching(self):
         for name in c.CHECKS:
@@ -46,15 +50,21 @@ class Monitor(unittest.TestCase):
                     created_at="2025-01-01T10:00:00Z",updated_at="2025-01-01T10:00:20Z")
         runs = dict(workflow_runs=[item])
         jobs = dict(total_count=1,jobs=[dict(name="module / terraform-fmt",conclusion="failure")])
-        client.get = Mock(side_effect=[runs,jobs,runs,runs,jobs])
-        row = client.read("org/test")[0]
+        def fake(path):
+            if "/jobs?" in path:
+                return jobs
+            if "/actions/runs?" in path:
+                return runs
+            return []
+        client.get = Mock(side_effect=fake)
+        row = client.read("org/test")["runs"][0]
         self.assertEqual(row["duration"],20)
         self.assertEqual(row["checks"]["terraform-fmt"],"failure")
         client.read("org/test")
-        self.assertEqual(client.get.call_count,3)
+        self.assertEqual(sum("/jobs?" in call.args[0] for call in client.get.call_args_list),1)
         item["run_attempt"]=2
         client.read("org/test")
-        self.assertIn("/attempts/2/",client.get.call_args.args[0])
+        self.assertTrue(any("/attempts/2/" in call.args[0] for call in client.get.call_args_list))
 
     def test_collection_and_metrics(self):
         with patch.object(server.time,"sleep",side_effect=StopIteration):
@@ -84,6 +94,22 @@ class Monitor(unittest.TestCase):
             req.makefile.return_value=BytesIO(b"GET "+path+b" HTTP/1.0\r\n\r\n")
             server.Handler(req,("127.0.0.1",9108),Mock())
             self.assertIn(marker,b"".join(call.args[0] for call in req.sendall.call_args_list))
+
+    def test_discovery_and_delivery_metrics(self):
+        client = c.Github("unused")
+        client.get = Mock(return_value=[
+            dict(full_name="org/new", archived=False),
+            dict(full_name="org/old", archived=True)])
+        names, total = client.expand(["org/*", "org/extra"])
+        self.assertEqual(names, ["org/new", "org/extra"])
+        self.assertEqual(total, 2)
+        stats = c.summarize(c.fixture("demo/workspace", "failure"))
+        text = "\n".join(c.metrics(dict(mode="demo", remaining=-1, limit=-1, discovered=2,
+                                        repos={"demo/workspace": dict(rows=c.fixture("demo/workspace","failure")["runs"],
+                                                                      stats=stats, up=1, last=1, errors=0)})))
+        self.assertIn("cicd_queue_seconds", text)
+        self.assertIn("cicd_pending_applies", text)
+        self.assertIn('cicd_repositories 2', text)
 
     def test_dashboards(self):
         for name in ("collector","pipelines"):
